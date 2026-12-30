@@ -2,8 +2,9 @@
 
 An automatic orienteering map of all of Finland as vector tiles: [Karttapullautin](https://github.com/karttapullautin/karttapullautin)
 turns the open laser scanning data of the National Land Survey of Finland (Maanmittauslaitos, MML) into contours,
-cliffs, knolls and vegetation, and a [MapLibre](https://maplibre.org) style combines them with the base map of MML and
-with roads and paths from OpenStreetMap. Example: <https://md.paik.at/karttapullautin/>
+cliffs, knolls and vegetation, [Planetiler](https://github.com/onthegomap/planetiler) merges them into one
+[PMTiles](https://docs.protomaps.com/pmtiles/) file and makes tiles of OpenStreetMap roads and paths, and a
+[MapLibre](https://maplibre.org) style combines all this with the base map of MML. Example: <https://md.paik.at/karttapullautin/>
 
 ![Orienteering map near Turku](docs/images/map.png)
 ![The same place in 3D](docs/images/3d.png)
@@ -16,7 +17,8 @@ This repository has everything between the source data and the published page:
   for the whole country), clip the result with the Topographic Database, merge it into one PMTiles file, follow the
   progress and publish.
 - **`docker/`** does the same work in a container, e.g. on a Mac or a second computer that helps the first.
-- **`planetiler/`** merges and clips tiles, and makes tiles of OpenStreetMap roads, buildings and yards.
+- **`planetiler/`** has the Java programs built on Planetiler: they merge and clip the tiles of Karttapullautin, and make
+  tiles of OpenStreetMap roads, buildings and yards.
 - **`viewer/`** is the map: plain HTML and JavaScript modules, no build step. Settings, 3D, three languages, and a
   comparison side by side with [MapAnt](https://www.mapant.fi).
 - **`mml-proxy/`** is an optional caching proxy that keeps the API key of the base map off a public page.
