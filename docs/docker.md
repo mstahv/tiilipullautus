@@ -24,16 +24,14 @@ stored in the Docker volume with the working files. `docker volume rm pullautin-
 
 ### All of Finland on one computer
 
-| | |
-|---|---|
-| Disk for Docker | 200 GB: the Topographic Database 76 GB, the downloads waiting for their turn, the results 11 GB |
-| Memory for Docker | 20 GB for 10 threads. Fewer threads are used if there is less |
-| Network | 2 TB of downloads: 15 hours at 300 Mbit/s, 45 hours at 100 Mbit/s |
+It takes 200 GB of disk (the Topographic Database 76 GB, the downloads waiting for their turn, the results 11 GB) and
+2 TB of downloads. How the memory, the disk and the network of your computer affect the run: [Memory and
+disk](../README.md#memory-and-disk).
 
 On a MacBook Pro (M4 Pro, 10 threads) the first version of the pipeline took about 2.4 minutes per full block, which
 makes 26–29 hours for the country. Half of that was the vectorisation, which uses only one core. It now runs in the
 background (`--overlap`), so the estimate is about 15 hours of computing if the network keeps up. The whole run has not
-been timed. In Docker Desktop, set the disk and the memory under Settings > Resources before starting, and keep the
+been timed. In Docker Desktop, give it 20 GB of memory for the 10 threads if the Mac has it to spare. Keep the
 computer plugged in; `caffeinate` keeps a Mac awake as long as the lid is open.
 
 ## Blocks only

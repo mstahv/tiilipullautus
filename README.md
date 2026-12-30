@@ -36,7 +36,44 @@ export MML_API_KEY=YOUR-KEY
 docker/all-in-one.sh --wgs84 22.68 60.38 22.76 60.44     # west south east north; --all is all of Finland
 ```
 
-Open <http://localhost:8090/>. More, also about what all of Finland takes: [Docker](docs/docker.md).
+Open <http://localhost:8090/>. More options: [Docker](docs/docker.md).
+
+### Memory and disk
+
+The container looks at the cores and the memory it has and picks the number of threads itself; the first lines of the
+output show the choice and the free disk. On Linux it sees the whole computer. On a Mac it sees only what Docker Desktop
+has been given, so check Settings > Resources before a long run. This shows the current cores and memory:
+
+```sh
+docker info --format '{{.NCPU}} cores, {{.MemTotal}} bytes of memory'
+```
+
+**Memory** sets the speed: about 1.8 GB per thread plus 1.5 GB, and never more threads than cores.
+
+| Memory for Docker | Threads, if there are as many cores | Finishing blocks in the background |
+|---|---|---|
+| 8 GB | 3 | no |
+| 16 GB | 8 | yes |
+| 20 GB | 10 | yes |
+| 32 GB | 16 | yes |
+
+Finishing blocks in the background needs 16 GB. Beyond that, more than 1.8 GB × cores + 1.5 GB does not help. Leave at least 4 GB for the computer itself: on a Mac with 16 GB, give
+Docker 12 GB (5 threads, nothing in the background). If you need the computer for other work at the same time, use fewer
+threads with `--jobs`.
+
+**Disk** sets what can be made:
+
+| Free disk for Docker | Enough for |
+|---|---|
+| 20 GB | a small area; contours are left on lakes |
+| 120 GB | a small area with `--clip`, which cuts the contours away from lakes (needs the Topographic Database) |
+| 200 GB | all of Finland, `--all` |
+
+If the internal disk is too small, Docker Desktop can keep its disk image on an external SSD (Settings > Resources >
+Disk image location).
+
+**Network** can be the limit with `--all`: the 2 TB of downloads take 15 hours at 300 Mbit/s and 45 hours at 100 Mbit/s,
+however fast the computer is. Try a small area first: it shows that everything works before the long run.
 
 The rest of this page is about running the scripts directly on Linux.
 
