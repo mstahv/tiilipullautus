@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title data-t="title.map">Orienteering map of Finland</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.23.0/dist/maplibre-gl.css">
+  <style>
+    html, body, #map { margin: 0; height: 100%; }
+    .info { background: rgba(255,255,255,.9); font: 12px/1.35 system-ui, sans-serif; padding: 4px 8px;
+            border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,.3); max-width: 260px; }
+  </style>
+</head>
+<body>
+<div id="map"></div>
+<script src="https://unpkg.com/pmtiles@4.5.0/dist/pmtiles.js"></script>
+<script type="module">
+  // Orienteering map in vector form. Style: style.js, addresses and the base map: config.js.
+  import * as maplibregl from "https://unpkg.com/maplibre-gl@6.23.0/dist/maplibre-gl.mjs";
+  import { CONFIG, tilesUrl } from "./config.js";
+  import { smooth } from "./smoothing.js";
+  import { depressions } from "./depressions.js";
+  import { buildStyle, addPatterns } from "./style.js";
+  import { SettingsControl, MAP_HASH, readSettings } from "./settings.js";
+  import { translate, mapLocale } from "./i18n.js";
+  import { ThreeD } from "./three-d.js";
+
+  const protocol = new pmtiles.Protocol(), archive = new pmtiles.PMTiles(tilesUrl("pullautin.pmtiles"));
+  protocol.add(archive);
+  maplibregl.addProtocol("pmtiles", protocol.tile);
+  maplibregl.addProtocol("depression", depressions(protocol.tile));
+  maplibregl.addProtocol("smooth", smooth(depressions(protocol.tile)));
+  let map;
+  const rebuild = async () => map.setStyle(await style(), { diff: false });
+  const threeD = new ThreeD({ rebuild, buildingSource: () => readSettings().buildings, maplibregl, archive });
+  const firstZoom = +(location.hash.match(/[#&]map=([\d.]+)/)?.[1] ?? CONFIG.zoom);
+  const style = async () => threeD.toStyle(await buildStyle({
+    tilesUrl: tilesUrl("pullautin.pmtiles"),
+    osmRoadsUrl: tilesUrl("osm-roads.pmtiles"),
+    osmBuildingsUrl: tilesUrl("osm-buildings.pmtiles"),
+    osmAreasUrl: tilesUrl("osm-areas.pmtiles"),
+    settings: readSettings(),
+  }), map?.getZoom() ?? firstZoom);
+  map = new maplibregl.Map({ container: "map", style: await style(), center: CONFIG.center, zoom: CONFIG.zoom, hash: MAP_HASH, maxZoom: 19, maxPitch: threeD.maxPitch, locale: mapLocale() });
+  addPatterns(map);
+  threeD.attach(map);
+  map.addControl(new SettingsControl(map, { rebuild, rebuildFor: (id) => threeD.on && id === "buildings", section: threeD.section() }), "top-right");
+  map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }));
+  map.addControl(new maplibregl.ScaleControl());
+  map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: true }));
+  map.addControl({
+    onAdd() {
+      const el = document.createElement("div");
+      el.className = "maplibregl-ctrl info";
+      el.innerHTML = '<b>Karttapullautin</b> – <span data-t="info.text"></span>. ' +
+        (CONFIG.progressLink ? '<a href="progress.html" data-t="info.progress"></a>. ' : "") +
+        '<a id="compare" href="compare.html" data-t="info.compare"></a>';
+      translate(el);
+      // the comparison opens at the same place
+      el.querySelector("#compare").addEventListener("click", (e) => (e.currentTarget.href = "compare.html" + location.hash));
+      return el;
+    },
+    onRemove() {},
+  }, "bottom-left");
+  window.map = map;
+</script>
+</body>
+</html>

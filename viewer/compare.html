@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title data-t="title.compare">Karttapullautin and MapAnt side by side</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.23.0/dist/maplibre-gl.css">
+  <style>
+    html, body { margin: 0; height: 100%; }
+    #maps { display: flex; height: 100%; }
+    #maps > div { flex: 1; position: relative; }
+    #right { border-left: 2px solid #333; }
+    /* on top of each other on a narrow screen */
+    @media (max-aspect-ratio: 1/1) { #maps { flex-direction: column; } #right { border-left: 0; border-top: 2px solid #333; } }
+    .caption { position: absolute; top: 8px; left: 8px; z-index: 2; background: rgba(255,255,255,.9);
+               font: bold 13px system-ui, sans-serif; padding: 3px 8px; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+    .caption a { font-weight: normal; }
+    /* cursor: the same point on both maps */
+    .cross { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; z-index: 2; pointer-events: none; display: none; }
+    .cross::before, .cross::after { content: ""; position: absolute; background: #e6007e; }
+    .cross::before { left: 8px; top: 0; width: 2px; height: 18px; }
+    .cross::after { top: 8px; left: 0; height: 2px; width: 18px; }
+  </style>
+</head>
+<body>
+<div id="maps">
+  <div id="left"><div class="caption"><span data-t="compare.left"></span> · <a href="./" onclick="this.href = './' + location.hash" data-t="compare.own"></a></div><div class="cross"></div></div>
+  <div id="right"><div class="caption"><span data-t="compare.right"></span> · <a href="https://www.mapant.fi" target="_blank">mapant.fi</a></div><div class="cross"></div></div>
+</div>
+<script src="https://unpkg.com/pmtiles@4.5.0/dist/pmtiles.js"></script>
+<script type="module">
+  // On the left our own style (style.js), on the right the WMTS of MapAnt (EPSG:3857, CC BY 4.0). The maps move
+  // together, and the position of the mouse is shown as a cross on the other map.
+  import * as maplibregl from "https://unpkg.com/maplibre-gl@6.23.0/dist/maplibre-gl.mjs";
+  import { CONFIG, tilesUrl } from "./config.js";
+  import { smooth } from "./smoothing.js";
+  import { depressions } from "./depressions.js";
+  import { buildStyle, addPatterns } from "./style.js";
+  import { SettingsControl, MAP_HASH, readSettings } from "./settings.js";
+  import { mapLocale } from "./i18n.js";
+
+  const protocol = new pmtiles.Protocol();
+  maplibregl.addProtocol("pmtiles", protocol.tile);
+  maplibregl.addProtocol("depression", depressions(protocol.tile));
+  maplibregl.addProtocol("smooth", smooth(depressions(protocol.tile)));
+  const style = () => buildStyle({
+    tilesUrl: tilesUrl("pullautin.pmtiles"),
+    osmRoadsUrl: tilesUrl("osm-roads.pmtiles"),
+    osmBuildingsUrl: tilesUrl("osm-buildings.pmtiles"),
+    osmAreasUrl: tilesUrl("osm-areas.pmtiles"),
+    settings: readSettings(),
+  });
+  const mapant = {
+    version: 8,
+    sources: {
+      mapant: {
+        type: "raster", tileSize: 256, maxzoom: 17,
+        tiles: ["https://www.mapant.fi/wmts/wmts_EPSG3857.php?z={z}&y={y}&x={x}"],
+        attribution: '<a href="https://www.mapant.fi">MapAnt</a> (CC BY 4.0), MML',
+      },
+    },
+    layers: [{ id: "background", type: "background", paint: { "background-color": "#fff" } },
+             { id: "mapant", type: "raster", source: "mapant" }],
+  };
+  const left = new maplibregl.Map({ container: "left", style: await style(), center: CONFIG.center, zoom: CONFIG.zoom, hash: MAP_HASH, maxZoom: 19, locale: mapLocale() });
+  addPatterns(left);
+  left.addControl(new SettingsControl(left, { rebuild: async () => left.setStyle(await style(), { diff: false }) }), "top-right");
+  const right = new maplibregl.Map({ container: "right", style: mapant, center: left.getCenter(), zoom: left.getZoom(), maxZoom: 19, locale: mapLocale() });
+  for (const m of [left, right]) m.addControl(new maplibregl.ScaleControl());
+  left.addControl(new maplibregl.NavigationControl());
+
+  // the moving map sets the view of the other
+  let follow = true;
+  const link = (a, b) => a.on("move", () => {
+    if (!follow) return;
+    follow = false;
+    b.jumpTo({ center: a.getCenter(), zoom: a.getZoom(), bearing: a.getBearing(), pitch: a.getPitch() });
+    follow = true;
+  });
+  link(left, right);
+  link(right, left);
+
+  const crosses = [...document.querySelectorAll(".cross")];
+  const point = (a, b, cross) => {
+    a.on("mousemove", (e) => {
+      const p = b.project(e.lngLat);
+      Object.assign(cross.style, { display: "block", left: p.x + "px", top: p.y + "px" });
+    });
+    a.getCanvas().addEventListener("mouseleave", () => (cross.style.display = "none"));
+  };
+  point(left, right, crosses[1]);
+  point(right, left, crosses[0]);
+  window.map = left;
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# Downloaded source data, working files and results (large)
+/data/
+/work/
+/out/
+/bin/
+/docker/finished/
+*.pmtiles
+*.gpkg
+*.laz
+
+# Local settings and keys
+/config.env
+/viewer/config.local.js
+.env
+
+# Build output and editors
+target/
+__pycache__/
+.DS_Store
+.idea/
+*.iml

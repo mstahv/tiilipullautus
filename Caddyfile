@@ -1,0 +1,20 @@
+# The map on the local network. Run in the root of the repository:
+#   caddy run
+# and open http://<address of this machine>:8090/
+{
+	admin off
+	auto_https off
+}
+
+:8090 {
+	# out/*.pmtiles -> /tiles/... (Caddy serves the Range requests PMTiles needs)
+	handle_path /tiles/* {
+		root * out
+		header Access-Control-Allow-Origin *
+		file_server
+	}
+	handle {
+		root * viewer
+		file_server
+	}
+}

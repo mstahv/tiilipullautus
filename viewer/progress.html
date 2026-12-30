@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Karttapullautin run: progress</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.23.0/dist/maplibre-gl.css">
+  <style>
+    html, body, #map { margin: 0; height: 100%; }
+    #panel { position: absolute; top: 8px; left: 8px; max-width: 340px; background: rgba(255,255,255,.94);
+             font: 13px/1.4 system-ui, sans-serif; padding: 8px 10px; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+    #panel h1 { font-size: 14px; margin: 0 0 4px; }
+    .small { color: #555; font-size: 12px; margin-top: 6px; }
+    .legend span { display: inline-block; width: 12px; height: 12px; margin: 0 4px -2px 8px; border: 1px solid #0004; }
+    .legend span:first-child { margin-left: 0; }
+  </style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+  <h1>Karttapullautin run</h1>
+  <div id="numbers">loading…</div>
+  <div class="legend small">
+    <span style="background:#2e9d3a"></span>done<span style="background:#2e9d3a;border:2px solid #0b3d91"></span>on the map<span style="background:#9fd36b"></span>clipping<span
+      style="background:#ff8c00"></span>running<span style="background:#d7191c"></span>failed<span
+      style="background:#ffffff"></span>queued
+  </div>
+  <div class="small">Blocks with a blue edge are already on the map: click to open it there.</div>
+</div>
+<script type="module">
+  // Shows the files of scripts/progress.py (tiles/progress/), which scripts/update-progress.sh keeps up to date.
+  import * as maplibregl from "https://unpkg.com/maplibre-gl@6.23.0/dist/maplibre-gl.mjs";
+  import { baseStyle, tilesUrl } from "./config.js";
+
+  const load = async (file) => (await fetch(tilesUrl(`progress/${file}?t=${Date.now()}`))).json();
+  const map = new maplibregl.Map({ container: "map", style: await baseStyle(), center: [25.5, 64.5], zoom: 4.6, hash: true });
+  map.addControl(new maplibregl.NavigationControl());
+
+  const COLOR = ["match", ["get", "state"], "done", "#2e9d3a", "clipping", "#9fd36b", "running", "#ff8c00", "failed", "#d7191c", "#ffffff"];
+  async function update() {
+    const [blocks, n] = await Promise.all([load("blocks.geojson"), load("progress.json")]);
+    if (map.getSource("blocks")) map.getSource("blocks").setData(blocks);
+    else {
+      map.addSource("blocks", { type: "geojson", data: blocks });
+      map.addLayer({ id: "blocks", type: "fill", source: "blocks",
+                     paint: { "fill-color": COLOR, "fill-opacity": ["match", ["get", "state"], "queued", 0.25, 0.6] } });
+      map.addLayer({ id: "outlines", type: "line", source: "blocks", paint: { "line-color": "#0006", "line-width": 0.5 } });
+      map.addLayer({ id: "published", type: "line", source: "blocks", filter: ["==", ["get", "published"], true],
+                     paint: { "line-color": "#0b3d91", "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.5, 9, 3],
+                              "line-offset": ["interpolate", ["linear"], ["zoom"], 4, 0.75, 9, 1.5] } });
+    }
+    const s = n.blocks_by_state;
+    document.getElementById("numbers").innerHTML =
+      `<b>${n.percent} %</b> of the sheets (${n.sheets_done} / ${n.sheets})<br>` +
+      `blocks done ${(s.done || 0) + (s.clipping || 0)} / ${n.blocks}, on the map ${n.blocks_published}` +
+      (n.published ? ` (merged ${n.published})` : "") + (n.running ? `, running ${n.running}` : "") + "<br>" +
+      (n.s_per_sheet ? `${n.s_per_sheet} s / sheet` + (n.estimate ? `, estimated to finish <b>${n.estimate}</b>` : "") + "<br>" : "") +
+      (n.failed.length ? `<span style="color:#d7191c">failed: ${n.failed.join(" ")}</span><br>` : "") +
+      `<span class="small">updated ${n.updated}</span>`;
+  }
+  map.on("load", () => { update(); setInterval(update, 5 * 60 * 1000); });
+  map.on("click", "blocks", (e) => {
+    const p = e.features[0].properties;
+    if (p.published) window.open(`./#map=14/${e.lngLat.lat.toFixed(5)}/${e.lngLat.lng.toFixed(5)}`, "_blank");
+    else new maplibregl.Popup().setLngLat(e.lngLat).setText(`block ${p.block}: ${p.state}, ${p.sheets} sheets`).addTo(map);
+  });
+  window.map = map;
+</script>
+</body>
+</html>

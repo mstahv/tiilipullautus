@@ -1,0 +1,101 @@
+# tiilipullautus
+
+An automatic orienteering map of all of Finland as vector tiles: [Karttapullautin](https://github.com/karttapullautin/karttapullautin)
+turns the open laser scanning data of the National Land Survey of Finland (Maanmittauslaitos, MML) into contours,
+cliffs, knolls and vegetation, and a [MapLibre](https://maplibre.org) style combines them with the base map of MML and
+with roads and paths from OpenStreetMap. Example: <https://md.paik.at/karttapullautin/>
+
+![Orienteering map near Turku](docs/images/map.png)
+![The same place in 3D](docs/images/3d.png)
+
+<sub>Data in the pictures: Maanmittauslaitos (CC BY 4.0), © OpenStreetMap contributors, Karttapullautin.</sub>
+
+This repository has everything between the source data and the published page:
+
+- **`scripts/`** download the laser scanning, run Karttapullautin block by block on Linux (a Raspberry Pi 5 is enough
+  for the whole country), clip the result with the Topographic Database, merge it into one PMTiles file, follow the
+  progress and publish.
+- **`docker/`** does the same work in a container, e.g. on a Mac or a second computer that helps the first.
+- **`planetiler/`** merges and clips tiles, and makes tiles of OpenStreetMap roads, buildings and yards.
+- **`viewer/`** is the map: plain HTML and JavaScript modules, no build step. Settings, 3D, three languages, and a
+  comparison side by side with [MapAnt](https://www.mapant.fi).
+- **`mml-proxy/`** is an optional caching proxy that keeps the API key of the base map off a public page.
+
+## Quick start: your own neighbourhood
+
+Linux (arm64 or x86_64), 8 GB of memory, 20 GB of free disk. On a Mac make the tiles [in Docker](docs/other-machines.md).
+
+```sh
+sudo apt install gdal-bin python3-gdal curl gawk rsync caddy     # Debian, Raspberry Pi OS, Ubuntu
+# JBang (runs the Java programs): https://www.jbang.dev/download/
+
+scripts/setup.sh                                                 # checks the tools, downloads Karttapullautin to bin/
+
+mkdir -p work out
+# choose an area (west south east north) and make its tiles; about a minute per 4 sheets of 3 x 3 km on a Pi 5
+scripts/select-sheets.py --wgs84 22.68 60.38 22.76 60.44 > work/sheets.txt
+scripts/run-area.sh work/sheets.txt work/first --no-clip
+ln -s "$PWD/work/first/pullautin.pmtiles" out/
+
+# roads, buildings and yards from OpenStreetMap (all of Finland, a few minutes and 0.8 GB of downloads)
+scripts/build-osm.sh
+```
+
+The base map (fields, waters, marshes, names) comes straight from the vector tile service of MML, which needs a free
+[API key](https://www.maanmittauslaitos.fi/en/rajapinnat/api-avaimen-ohje):
+
+```sh
+echo 'export default { mmlApiKey: "YOUR-KEY" };' > viewer/config.local.js
+caddy run
+```
+
+Open `http://localhost:8090/#map=14/60.41/22.72`. The contours appear at zoom 13.
+
+`--no-clip` leaves contours on lakes. To clip them away, download the Topographic Database first (23 GB zipped, 76 GB
+unpacked) with `scripts/download-topographic-db.sh` and leave the option out.
+
+## All of Finland
+
+```sh
+cp config.env.example config.env                                 # threads, directories, publishing
+scripts/download-topographic-db.sh
+setsid nohup scripts/run-finland.sh > /dev/null 2>&1 &           # log: work/finland/run.log
+```
+
+The country is 41,245 sheets in 729 blocks. The downloads add up to 2 TB (deleted along the way), the result is
+11 GB. A Raspberry Pi 5 needs about 16 seconds per sheet, i.e. 8 days; a second computer shortens that. The run
+continues after interruptions, and finished areas can be merged and published while the rest is still running.
+
+## Publishing
+
+Any web server that supports Range requests is enough. Set `PUBLISH_TARGET` and `MML_PROXY_URL` in `config.env` and run
+
+```sh
+scripts/publish.sh
+```
+
+The API key would be visible to everyone on a public page, so a published map uses [mml-proxy](mml-proxy/README.md).
+
+## Documentation
+
+- [The pipeline](docs/pipeline.md): what happens to a sheet, directories, measurements, failures, updating the data
+- [Other machines](docs/other-machines.md): Docker, and sharing a run between two computers
+- [The viewer](docs/viewer.md): configuration, links, settings, the style and the tile schema
+- [Ideas for improvement](docs/improvement-ideas.md)
+
+## Data and licences
+
+Whoever publishes the map has to show the attributions; the viewer does so in its lower corner.
+
+| Data | Source | Licence |
+|---|---|---|
+| Laser scanning 0.5 p/m², Topographic Database | MML, downloaded from the [Kapsi mirror](https://kartat.kapsi.fi/) | [CC BY 4.0](https://www.maanmittauslaitos.fi/en/opendata-licence-cc40) |
+| Base map vector tiles | MML, used directly by the viewer | CC BY 4.0 |
+| Roads, buildings, yards | OpenStreetMap contributors, extract by [Geofabrik](https://download.geofabrik.de/europe/finland.html) | [ODbL](https://www.openstreetmap.org/copyright) |
+| Terrain when zoomed out in 3D (optional) | [Mapterhorn](https://mapterhorn.com/attribution) | see the link |
+| Raster map in the comparison | [MapAnt](https://www.mapant.fi) | CC BY 4.0 |
+
+Karttapullautin itself is a separate program (GPL-3.0) by its own authors; `scripts/setup.sh` downloads its release and
+nothing of it is included here. Kapsi is run by volunteers: download with moderation (`--downloads`).
+
+This is an automatic map. It is not made or checked by the National Land Survey, and not by a mapper either.
