@@ -85,6 +85,9 @@ The API key would be visible to everyone on a public page, so a published map us
 
 ## Data and licences
 
+The code of this repository is licensed under the [GNU General Public License v3.0](LICENSE). The data has licences of
+its own.
+
 Whoever publishes the map has to show the attributions; the viewer does so in its lower corner.
 
 | Data | Source | Licence |
@@ -95,7 +98,7 @@ Whoever publishes the map has to show the attributions; the viewer does so in it
 | Terrain when zoomed out in 3D (optional) | [Mapterhorn](https://mapterhorn.com/attribution) | see the link |
 | Raster map in the comparison | [MapAnt](https://www.mapant.fi) | CC BY 4.0 |
 
-Karttapullautin itself is a separate program (GPL-3.0) by its own authors; `scripts/setup.sh` downloads its release and
+Karttapullautin itself is a separate program by its own authors, also GPL-3.0; `scripts/setup.sh` downloads its release and
 nothing of it is included here. Kapsi is run by volunteers: download with moderation (`--downloads`).
 
 This is an automatic map. It is not made or checked by the National Land Survey, and not by a mapper either.
