@@ -1,4 +1,10 @@
 *
 !scripts
 !docker/run.sh
+!docker/everything.sh
 !index
+!planetiler
+!viewer
+viewer/config.local.js
+!Caddyfile
+**/__pycache__

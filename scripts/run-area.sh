@@ -14,6 +14,9 @@
 #   --copy-to DIR     with --tiles-only: also DIR/<block>.pmtiles
 #   --prefetch        download in the background as one queue across blocks (up to 12 blocks ahead, 30 GB of disk is
 #                     left free), so that one slow file does not stop the others and pullauta does not wait for downloads
+#   --overlap N       vectorise and clip up to N blocks in the background while the next one runs (default 0: only the
+#                     clipping of one block). Vectorising uses one core and 3 GB of memory and takes half of the time of a
+#                     block on a machine with 10 cores or more
 #   --from-north      blocks from north to south (a second computer working towards the first)
 #   --merge-every H   merge the finished blocks every H hours (between blocks) and then run $AFTER_MERGE, e.g. publishing
 #   --keep-laz        keep the downloaded LAZ files
@@ -28,6 +31,7 @@
 #   4. pullauta vectortiles -> blocks/<block>/map.pmtiles. The vegetation mosaic is held in memory as 1 m pixels, which
 #      is why a large area has to be done in blocks.
 #   5. In the background while the next block runs: scripts/clip-block.sh -> blocks/<block>/clipped.pmtiles.
+#      With --overlap also steps 3 and 4.
 # LAZ files are deleted when no unfinished block needs them. Blocks go row by row from south to north, so the LAZ files
 # of the ring do not stay on the disk for long. A block waits while there is less than 15 GB of free disk.
 #
@@ -38,7 +42,7 @@ set -euo pipefail
 PULLAUTA=$ROOT/bin/pullauta
 KAPSI=https://kartat.kapsi.fi/files/laser/automaattinen
 
-jobs=$JOBS; downloads=""; clip=1; tiles_only=0; copy_to=""; prefetch=0; row_order=n; merge_every=0; keep_laz=0; keep_runs=0; pos=()
+jobs=$JOBS; downloads=""; clip=1; tiles_only=0; copy_to=""; prefetch=0; row_order=n; merge_every=0; overlap=0; keep_laz=0; keep_runs=0; pos=()
 while (($#)); do
   case $1 in
     --jobs) jobs=$2; shift 2 ;;
@@ -47,6 +51,7 @@ while (($#)); do
     --tiles-only) tiles_only=1; shift ;;
     --copy-to) copy_to=$(realpath "$2"); shift 2 ;;
     --prefetch) prefetch=1; shift ;;
+    --overlap) overlap=$2; shift 2 ;;
     --from-north) row_order=nr; shift ;;
     --merge-every) merge_every=$2; shift 2 ;;
     --keep-laz) keep_laz=1; shift ;;
@@ -210,7 +215,39 @@ awaited() {
 export -f download prefetch_sheet free_kb
 export work KAPSI
 
-clipping=""; prefetching=""; last_merge=$SECONDS
+# after pullauta: vector tiles of a block from the saved files (blocks/<block>/saved)
+vectorise_block() { # <block> <own sheets> <ring sheets> <download s> <bytes>
+  local b=$1 bd=$work/blocks/$1
+  # shellcheck disable=SC2046
+  python3 -I "$ROOT/scripts/crop-vegetation.py" "$bd/saved" "$bd/runs" \
+    $(awk -v b="$b" '$1 == b && $7 == "own" {print $2, $4, $5, $6}' "$work/needed.txt") \
+    || { echo "BLOCK FAILED $b: cropping the vegetation"; return 1; }
+  ((keep_runs)) || rm -rf "$bd/saved"
+  # pullauta writes pullauta.ini and temp/ to the current directory even though vectortiles does not need them
+  (cd "$bd" && measure "$bd/measure-vectortiles" "$PULLAUTA" vectortiles "$bd/runs" "$bd" --crs tm35fin --no-tile-files \
+    > "$bd/vectortiles.log" 2>&1 && rm -rf pullauta.ini temp) \
+    || { echo "BLOCK FAILED $b: vectortiles ($bd/vectortiles.log)"; return 1; }
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$b" "$2" "$3" "$4" "$5" "$(< "$bd/measure-batch")" \
+    "$(< "$bd/measure-vectortiles")" "$(stat -c %s "$bd/map.pmtiles")" >> "$work/blocks.tsv"
+  ((keep_runs)) || rm -rf "$bd/runs"
+  touch "$bd/.tiles"
+  if [ -n "$copy_to" ]; then cp "$bd/map.pmtiles" "$copy_to/.$b.part" && mv "$copy_to/.$b.part" "$copy_to/$b.pmtiles"; fi
+  delete_laz
+}
+# the last step of a block that has its tiles
+clip_block() { # <block>
+  local bd=$work/blocks/$1
+  if ((tiles_only)); then touch "$bd/.done"
+  elif ((!clip)); then mv "$bd/map.pmtiles" "$bd/clipped.pmtiles" && touch "$bd/.done"
+  else KEEP=$keep_runs "$ROOT/scripts/clip-block.sh" "$work" "$1"; fi
+}
+# background jobs that finish blocks, the oldest first
+finishing=()
+wait_for_finishing() { # <how many may stay running>
+  while ((${#finishing[@]} > $1)); do wait "${finishing[0]}" || true; finishing=("${finishing[@]:1}"); done
+}
+
+prefetching=""; last_merge=$SECONDS
 # row by row from the south (--from-north: from the north), west to east within a row
 mapfile -t queue < <(cut -d' ' -f1 "$work/block-sheets.txt" | uniq | sort -t_ -k2,2$row_order -k1,1n)
 rm -f "$work"/laz/*.part.* "$work"/laz/*.failed
@@ -224,7 +261,7 @@ for number in "${!queue[@]}"; do
   bd=$work/blocks/$b
   [ -f "$bd/.done" ] && continue
   if ((merge_every)) && ((SECONDS - last_merge >= merge_every * 3600)); then
-    [ -n "$clipping" ] && { wait "$clipping" || true; clipping=""; }
+    wait_for_finishing 0
     if merge && [ -n "${AFTER_MERGE:-}" ]; then bash -c "$AFTER_MERGE" || echo "the command after the merge failed"; fi
     last_merge=$SECONDS
   fi
@@ -276,27 +313,17 @@ for number in "${!queue[@]}"; do
     rm -rf "$TMPBASE" "$RAMBASE"
     ((ok)) || { echo "BLOCK FAILED $b: pullauta ($bd/batch.log)"
       grep -iE "panicked|error|no space|memory" -A 1 "$bd/batch.log" | head -6 || true; continue; }
-    # shellcheck disable=SC2046
-    python3 -I "$ROOT/scripts/crop-vegetation.py" "$bd/saved" "$bd/runs" \
-      $(awk -v b="$b" '$1 == b && $7 == "own" {print $2, $4, $5, $6}' "$work/needed.txt")
-    ((keep_runs)) || rm -rf "$bd/saved"
-    # pullauta writes pullauta.ini and temp/ to the current directory even though vectortiles does not need them
-    (cd "$bd" && measure "$bd/measure-vectortiles" "$PULLAUTA" vectortiles "$bd/runs" "$bd" --crs tm35fin --no-tile-files \
-      > "$bd/vectortiles.log" 2>&1 && rm -rf pullauta.ini temp) \
-      || { echo "BLOCK FAILED $b: vectortiles ($bd/vectortiles.log)"; continue; }
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$b" "$own" "$ring" "$seconds" "$bytes" "$(< "$bd/measure-batch")" \
-      "$(< "$bd/measure-vectortiles")" "$(stat -c %s "$bd/map.pmtiles")" >> "$work/blocks.tsv"
-    ((keep_runs)) || rm -rf "$bd/runs"
-    touch "$bd/.tiles"
-    [ -n "$copy_to" ] && cp "$bd/map.pmtiles" "$copy_to/.$b.part" && mv "$copy_to/.$b.part" "$copy_to/$b.pmtiles"
-    delete_laz
+    if ((overlap)); then
+      wait_for_finishing $((overlap - 1))
+      { vectorise_block "$b" "$own" "$ring" "$seconds" "$bytes" && clip_block "$b"; } 7>&- & finishing+=($!)
+      continue
+    fi
+    vectorise_block "$b" "$own" "$ring" "$seconds" "$bytes" || continue
   fi
-  if ((tiles_only)); then touch "$bd/.done"; continue; fi
-  if ((!clip)); then mv "$bd/map.pmtiles" "$bd/clipped.pmtiles"; touch "$bd/.done"; continue; fi
-  [ -n "$clipping" ] && { wait "$clipping" || true; }
-  KEEP=$keep_runs "$ROOT/scripts/clip-block.sh" "$work" "$b" 7>&- & clipping=$!
+  wait_for_finishing $((overlap > 0 ? overlap - 1 : 0))
+  clip_block "$b" 7>&- & finishing+=($!)
 done
-[ -n "$clipping" ] && { wait "$clipping" || true; }
+wait_for_finishing 0
 
 if ((tiles_only)); then echo "finished: $((SECONDS - start)) s, tiles of the blocks in $work/blocks/*/map.pmtiles"; exit 0; fi
 merge || exit 1

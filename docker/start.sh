@@ -11,7 +11,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p finished
-docker build -q -t pullautin -f Dockerfile .. > /dev/null
+docker build -q --target tiles -t pullautin -f Dockerfile .. > /dev/null
+tty=(); [ -t 0 ] && tty=(-it)
 awake=(); command -v caffeinate > /dev/null && awake=(caffeinate -i) # keep a Mac awake
-exec ${awake[@]+"${awake[@]}"} docker run --rm -it --init --name pullautin --shm-size="${SHM_SIZE:-9g}" -e PROGRESS_URL \
+exec ${awake[@]+"${awake[@]}"} docker run --rm ${tty[@]+"${tty[@]}"} --init --name pullautin --shm-size="${SHM_SIZE:-9g}" -e PROGRESS_URL \
   -v pullautin-data:/data -v "$PWD/finished":/finished pullautin "$@"

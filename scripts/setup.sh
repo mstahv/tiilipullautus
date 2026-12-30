@@ -25,7 +25,7 @@ if [ "${1:-}" != --binary-only ]; then
   check ogr2ogr "water and rock areas" "apt install gdal-bin"
   check rsync "publishing and moving blocks between machines" "apt install rsync"
   check flock "one run at a time" "apt install util-linux"
-  check jbang "merging, clipping and OpenStreetMap tiles" "https://www.jbang.dev/download/ (Java 21+)"
+  check jbang "merging, clipping and OpenStreetMap tiles" "https://www.jbang.dev/download/ (downloads Java 25 if it is missing)"
   check caddy "viewing the map locally (any web server with Range requests will do)" "apt install caddy"
   python3 -I -c 'from osgeo import osr' 2> /dev/null && echo "ok       python3-gdal" \
     || { echo "MISSING  GDAL for Python: coordinates in progress.py and select-sheets.py. apt install python3-gdal"; missing=1; }

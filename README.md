@@ -16,24 +16,41 @@ This repository has everything between the source data and the published page:
 - **`scripts/`** download the laser scanning, run Karttapullautin block by block on Linux (a Raspberry Pi 5 is enough
   for the whole country), clip the result with the Topographic Database, merge it into one PMTiles file, follow the
   progress and publish.
-- **`docker/`** does the same work in a container, e.g. on a Mac or a second computer that helps the first.
+- **`docker/`** does the same in a container: everything on one computer, or a second computer that helps the first.
 - **`planetiler/`** has the Java programs built on Planetiler: they merge and clip the tiles of Karttapullautin, and make
   tiles of OpenStreetMap roads, buildings and yards.
 - **`viewer/`** is the map: plain HTML and JavaScript modules, no build step. Settings, 3D, three languages, and a
   comparison side by side with [MapAnt](https://www.mapant.fi).
 - **`mml-proxy/`** is an optional caching proxy that keeps the API key of the base map off a public page.
 
+## The easy way: everything in Docker
+
+One command makes the tiles and opens the map, on a Mac or on Linux. The only requirements are Docker
+and a free [API key](https://www.maanmittauslaitos.fi/en/rajapinnat/api-avaimen-ohje) of MML for the base map. The
+container sees nothing of the computer except the directory of the results.
+
+```sh
+git clone https://github.com/mstahv/tiilipullautus.git
+cd tiilipullautus
+export MML_API_KEY=YOUR-KEY
+docker/all-in-one.sh --wgs84 22.68 60.38 22.76 60.44     # west south east north; --all is all of Finland
+```
+
+Open <http://localhost:8090/>. More, also about what all of Finland takes: [Docker](docs/docker.md).
+
+The rest of this page is about running the scripts directly on Linux.
+
 ## Requirements
 
 **Computer:** Linux, arm64 or x86_64, with 8 GB of memory. A small area needs 20 GB of free disk. Clipping with the
-Topographic Database takes another 100 GB, and the whole country some tens of GB on top of that. On a Mac the tiles are
-made [in Docker](docs/other-machines.md).
+Topographic Database takes another 100 GB, and the whole country some tens of GB on top of that. On a Mac use
+[Docker](docs/docker.md).
 
 **Software:**
 
 | | Used for |
 |---|---|
-| [JBang](https://www.jbang.dev) | runs the Planetiler programs: merging, clipping, OpenStreetMap. Downloads the libraries, and Java 21 too if there is none |
+| [JBang](https://www.jbang.dev) | runs the Planetiler programs: merging, clipping, OpenStreetMap. Downloads the libraries, and Java 25 too if it is missing |
 | [GDAL](https://gdal.org) with its Python bindings, Python 3 | choosing sheets, cropping rasters, reading the Topographic Database |
 | curl, gawk, rsync | downloads, scripts, publishing |
 | [Caddy](https://caddyserver.com) | viewing the map locally; any web server that supports Range requests will do |
@@ -47,7 +64,7 @@ curl -Ls https://sh.jbang.dev | bash -s - app setup              # JBang; then o
 **API key:** the base map comes from the vector tile service of MML, which needs a free
 [key](https://www.maanmittauslaitos.fi/en/rajapinnat/api-avaimen-ohje).
 
-Only for a public map: a web server, and Java 25 for [mml-proxy](mml-proxy/README.md).
+Only for a public map: a web server, and Java for [mml-proxy](mml-proxy/README.md).
 
 ## Quick start: your own neighbourhood
 
@@ -87,7 +104,7 @@ setsid nohup scripts/run-finland.sh > /dev/null 2>&1 &           # log: work/fin
 ```
 
 The country is 41,245 sheets in 729 blocks. The downloads add up to 2 TB (deleted along the way), the result is
-11 GB. A Raspberry Pi 5 needs about 16 seconds per sheet, i.e. 8 days; a second computer shortens that. The run
+11 GB. A Raspberry Pi 5 needs about 16 seconds per sheet, i.e. 8 days; a [faster or a second computer](docs/docker.md) shortens that. The run
 continues after interruptions, and finished areas can be merged and published while the rest is still running.
 
 ## Publishing
@@ -103,7 +120,7 @@ The API key would be visible to everyone on a public page, so a published map us
 ## Documentation
 
 - [The pipeline](docs/pipeline.md): what happens to a sheet, directories, measurements, failures, updating the data
-- [Other machines](docs/other-machines.md): Docker, and sharing a run between two computers
+- [Docker](docs/docker.md): everything on one computer, and sharing a run between two computers
 - [The viewer](docs/viewer.md): configuration, links, settings, the style and the tile schema
 - [Ideas for improvement](docs/improvement-ideas.md)
 

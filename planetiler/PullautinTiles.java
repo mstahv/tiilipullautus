@@ -1,5 +1,5 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
-//JAVA 21+
+//JAVA 25+
 //DEPS com.onthegomap.planetiler:planetiler-core:0.11.2
 //JAVA_OPTIONS -Xmx5g
 

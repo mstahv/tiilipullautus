@@ -65,7 +65,9 @@ def main():
     for b in sheets:
         done, tiles = mtime("blocks", b, ".done"), mtime("blocks", b, ".tiles")
         state[b] = ("done" if done else "clipping" if tiles else "running" if b == running
-                    else "failed" if b in failed else "queued")
+                    else "failed" if b in failed
+                    # pullauta is ready and the tiles are being made in the background (run-area.sh --overlap)
+                    else "clipping" if mtime("blocks", b, "measure-batch") else "queued")
         if tiles:
             tiled[b] = tiles
 

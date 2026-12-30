@@ -8,6 +8,8 @@
 #   @reboot sleep 60; <repository>/scripts/run-finland.sh
 #   */30 * * * * <repository>/scripts/update-progress.sh work/finland
 #
+# RUN_OPTIONS: more options for scripts/run-area.sh, e.g. RUN_OPTIONS="--prefetch --overlap 2" on a fast machine.
+#
 # Only one run at a time. Failed blocks are tried again, at most 5 rounds. The finished blocks are merged and published
 # once a day (scripts/update-progress.sh --tiles).
 . "$(dirname "$0")/common.sh"
@@ -20,7 +22,8 @@ flock -n 9 || { echo "already running"; exit 0; }
 export AFTER_MERGE="scripts/update-progress.sh '$work' --tiles"
 for round in 1 2 3 4 5; do
   echo "=== round $round ($(date '+%d %b %H:%M'))" >> "$work/run.log"
-  scripts/run-area.sh "$work/sheets.txt" "$work" --merge-every 24 >> "$work/run.log" 2>&1 && break
+  # shellcheck disable=SC2086
+  scripts/run-area.sh "$work/sheets.txt" "$work" --merge-every 24 ${RUN_OPTIONS:-} >> "$work/run.log" 2>&1 && break
 done
 echo "=== ended after round $round ($(date '+%d %b %H:%M'))" >> "$work/run.log"
 scripts/update-progress.sh "$work" --tiles >> "$work/run.log" 2>&1
