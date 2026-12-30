@@ -1,16 +1,29 @@
 # The pipeline
 
-```
-Kapsi: LAZ sheets (3 x 3 km)          Topographic Database        OpenStreetMap (Geofabrik)
-        |  run-area.sh                        |                            |  build-osm.sh
-        v                                     |                            v
-pullauta, block by block (24 x 24 km)         |              osm-roads, osm-buildings, osm-areas .pmtiles
-        |                                     |
-        v                                     v
-pullauta vectortiles -> map.pmtiles -> clip-block.sh -> clipped.pmtiles
-                                                               |  merge (PullautinTiles.java)
-                                                               v
-                                                       pullautin.pmtiles
+```mermaid
+flowchart TD
+    laz[("Laser scanning<br>LAZ sheets, 3 x 3 km<br>(Kapsi mirror)")]
+    mtk[("Topographic Database<br>(MML)")]
+    osm[("OpenStreetMap<br>(Geofabrik)")]
+    base[("Base map tiles<br>(MML service)")]
+
+    subgraph block ["run-area.sh, one 24 x 24 km block at a time"]
+        batch["pullauta<br>contours, cliffs, knolls, vegetation"]
+        vt["pullauta vectortiles"]
+        clip["clip-block.sh<br>cuts away water and bare rock"]
+        batch --> vt -->|map.pmtiles| clip
+    end
+    merge["PullautinTiles.java<br>merges the blocks"]
+
+    laz --> block
+    clip -->|clipped.pmtiles| merge
+    mtk --> clip
+    osm --> build["build-osm.sh"]
+    merge --> kp[/"pullautin.pmtiles"/]
+    build --> osmtiles[/"osm-roads, osm-buildings,<br>osm-areas .pmtiles"/]
+    kp --> viewer(["viewer/"])
+    osmtiles --> viewer
+    base --> viewer
 ```
 
 ## Choosing sheets
