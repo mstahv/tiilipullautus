@@ -64,13 +64,15 @@ def main():
         newest = {}
         for folder, page in zip(folders, pool.map(get, folders)):
             for sheet, size in SHEET.findall(page):
-                # the year begins the folder name; of the same year the last folder in the alphabet
-                if sheet not in newest or folder[:4] >= newest[sheet][0][:4]:
-                    newest[sheet] = (folder, size)
+                # the year begins the folder name; of two scans of the same year (where campaigns meet) the larger file,
+                # since the other one may cover only a part of the sheet
+                rank = folder[:4], int(size)
+                if sheet not in newest or rank > newest[sheet][0]:
+                    newest[sheet] = (rank, folder, size)
     with gzip.GzipFile(a.output, "wb", mtime=0) as f:
-        for sheet, (folder, size) in sorted(newest.items()):
+        for sheet, (_, folder, size) in sorted(newest.items()):
             f.write("{} {} {} {} {} {}\n".format(sheet, folder[:4], folder, size, *corner(sheet)).encode())
-    print(f"{len(newest)} sheets, {sum(int(s) for _, s in newest.values()) / 1e9:.0f} GB -> {a.output}", file=sys.stderr)
+    print(f"{len(newest)} sheets, {sum(int(s) for *_, s in newest.values()) / 1e9:.0f} GB -> {a.output}", file=sys.stderr)
 
 
 if __name__ == "__main__":
