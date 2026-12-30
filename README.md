@@ -23,14 +23,37 @@ This repository has everything between the source data and the published page:
   comparison side by side with [MapAnt](https://www.mapant.fi).
 - **`mml-proxy/`** is an optional caching proxy that keeps the API key of the base map off a public page.
 
-## Quick start: your own neighbourhood
+## Requirements
 
-Linux (arm64 or x86_64), 8 GB of memory, 20 GB of free disk. On a Mac make the tiles [in Docker](docs/other-machines.md).
+**Computer:** Linux, arm64 or x86_64, with 8 GB of memory. A small area needs 20 GB of free disk. Clipping with the
+Topographic Database takes another 100 GB, and the whole country some tens of GB on top of that. On a Mac the tiles are
+made [in Docker](docs/other-machines.md).
+
+**Software:**
+
+| | Used for |
+|---|---|
+| [JBang](https://www.jbang.dev) | runs the Planetiler programs: merging, clipping, OpenStreetMap. Downloads the libraries, and Java 21 too if there is none |
+| [GDAL](https://gdal.org) with its Python bindings, Python 3 | choosing sheets, cropping rasters, reading the Topographic Database |
+| curl, gawk, rsync | downloads, scripts, publishing |
+| [Caddy](https://caddyserver.com) | viewing the map locally; any web server that supports Range requests will do |
+| [Karttapullautin](https://github.com/karttapullautin/karttapullautin) | downloaded by `scripts/setup.sh` |
 
 ```sh
 sudo apt install gdal-bin python3-gdal curl gawk rsync caddy     # Debian, Raspberry Pi OS, Ubuntu
-# JBang (runs the Java programs): https://www.jbang.dev/download/
+curl -Ls https://sh.jbang.dev | bash -s - app setup              # JBang; then open a new terminal
+```
 
+**API key:** the base map comes from the vector tile service of MML, which needs a free
+[key](https://www.maanmittauslaitos.fi/en/rajapinnat/api-avaimen-ohje).
+
+Only for a public map: a web server, and Java 25 for [mml-proxy](mml-proxy/README.md).
+
+## Quick start: your own neighbourhood
+
+```sh
+git clone https://github.com/mstahv/tiilipullautus.git
+cd tiilipullautus
 scripts/setup.sh                                                 # checks the tools, downloads Karttapullautin to bin/
 
 mkdir -p work out
@@ -43,8 +66,7 @@ ln -s "$PWD/work/first/pullautin.pmtiles" out/
 scripts/build-osm.sh
 ```
 
-The base map (fields, waters, marshes, names) comes straight from the vector tile service of MML, which needs a free
-[API key](https://www.maanmittauslaitos.fi/en/rajapinnat/api-avaimen-ohje):
+Give the map your API key of MML and start the web server:
 
 ```sh
 echo 'export default { mmlApiKey: "YOUR-KEY" };' > viewer/config.local.js
